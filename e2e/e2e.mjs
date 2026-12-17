@@ -109,6 +109,25 @@ try {
   await page.locator('.stats').waitFor();
   check('Fixing the cell clears that conflict', !(await page.getByText('Team Member can see projects in every organisation').count()));
 
+  // Stage 5: Spec (sample projects)
+  await page.getByRole('button', { name: 'Write the spec →' }).click();
+  await page.locator('.doc h1').waitFor();
+  check('Spec opens with the requirements document', (await page.locator('.doc h1').textContent()).includes('Authorization Requirements Specification'));
+  check('Spec shows policy rules and generated access tests', Number(await page.locator('.stat b').nth(0).textContent()) > 20 && Number(await page.locator('.stat b').nth(1).textContent()) > 20);
+  check('Spec lists the decisions of the product owner', await page.getByRole('heading', { name: '5. Decisions by the product owner' }).isVisible());
+  await shot('5-spec');
+  await page.getByRole('button', { name: 'Access policy (JSON)' }).click();
+  check('Policy tab shows deny-by-default JSON', (await page.locator('pre.out').textContent()).includes('"default": "deny"'));
+  await page.getByRole('button', { name: 'Prompt for a coding agent' }).click();
+  check('Prompt tab shows the build prompt', (await page.locator('pre.out').textContent()).includes('Deny by default'));
+
+  // Stage 6: Verify preview
+  await page.getByRole('button', { name: 'Preview: verify →' }).click();
+  await page.getByText('attempts that must fail').waitFor();
+  check('Verify lists the attempts that must fail', (await page.locator('table.t tbody tr').count()) > 10);
+  check('A client marking an invoice paid is one of them', await page.locator('table.t tbody tr', { hasText: 'mark paid invoice' }).first().isVisible().catch(() => false) || await page.getByText('mark paid').first().isVisible());
+  await shot('6-verify');
+
   // Sources and safety
   await page.getByRole('button', { name: 'Standards' }).click();
   await page.locator('table.src').waitFor();

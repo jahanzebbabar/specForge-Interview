@@ -5,7 +5,7 @@ import { toast } from '../ui';
 
 const SEV: Record<string, string> = { high: 'serious', medium: 'check', low: 'minor' };
 
-export function ConflictsStage({ p, onFix, onInterview }: { p: ProjectView; onFix: (questionId: string | null) => void; onInterview: () => void }) {
+export function ConflictsStage({ p, onFix, onInterview, onSpec }: { p: ProjectView; onFix: (questionId: string | null) => void; onInterview: () => void; onSpec: () => void }) {
   const [cv, setCv] = useState<ConflictsView | null>(null);
   useEffect(() => { api.conflicts(p.id).then(setCv).catch(e => toast(e.message)); }, [p.id]);
   if (!cv) return <p className="dim">Checking your answers…</p>;
@@ -32,7 +32,9 @@ export function ConflictsStage({ p, onFix, onInterview }: { p: ProjectView; onFi
       </div>
       <div className="row sp" style={{ marginTop: 24 }}>
         <button className="btn ghost" onClick={onInterview}>← Interview</button>
-        <button className="btn" disabled title="Stage 5 is the next part to build">Write the spec → <span className="note" style={{ color: 'inherit' }}>(next)</span></button>
+        {p.isSample
+          ? <button className="btn" onClick={onSpec}>Write the spec →</button>
+          : <button className="btn" disabled title="Spec is shown for the three sample projects in this release">Write the spec → <span className="note" style={{ color: 'inherit' }}>(samples only)</span></button>}
       </div>
     </div>
   );

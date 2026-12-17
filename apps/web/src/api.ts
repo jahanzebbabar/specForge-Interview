@@ -1,6 +1,6 @@
 // Typed client for the SpecForge API. Same-origin, cookie session, custom
 // header on every request (the server rejects state changes without it).
-import type { Answers, DomainModel, Overrides, Question, Settings, Tier } from '@specforge/core';
+import type { Answers, DomainModel, Policy, Overrides, Question, Settings, Tier } from '@specforge/core';
 
 import { LocalError, localCall, localExportUrl } from './local';
 
@@ -32,7 +32,7 @@ export interface ProjectView {
   id: string; name: string; idea: string; settings: Settings; model: DomainModel;
   modelSource: 'claude' | 'offline' | 'sample' | 'manual' | null; modelConfirmed: boolean; catalogueVersion: string;
   createdAt: string; updatedAt: string; ideaValid: { ok: boolean; reason: string };
-  modelIssues: ModelIssue[]; canConfirm: boolean; progress: Progress | null; stage: 1 | 2 | 3; note?: string | null;
+  modelIssues: ModelIssue[]; canConfirm: boolean; progress: Progress | null; stage: 1 | 2 | 3; isSample: boolean; note?: string | null;
 }
 export interface ProjectSummary { id: string; name: string; idea: string; settings: Settings; model_confirmed_at: string | null; updated_at: string; answered: number }
 export interface Meta {
@@ -49,6 +49,8 @@ export interface ReviewView {
 
 export interface ConflictItem { severity: 'high' | 'medium' | 'low'; code: string; text: string; fix: string; cells: string[]; questionId: string | null; rule: string }
 export interface ConflictsView { conflicts: ConflictItem[]; progress: Progress }
+
+export interface SpecView { readiness: { ok: boolean; reason: string }; srs: string; policy: Policy; prompt: string; conflicts: number }
 
 export const api = {
   meta: () => call<Meta>('GET', '/meta'),
@@ -72,5 +74,6 @@ export const api = {
   review: (id: string) => call<ReviewView>('GET', `/projects/${id}/review`),
   override: (id: string, cell: string, value: string | null) => call<ReviewView>('PUT', `/projects/${id}/overrides/${encodeURIComponent(cell)}`, { value }),
   conflicts: (id: string) => call<ConflictsView>('GET', `/projects/${id}/conflicts`),
+  spec: (id: string) => call<SpecView>('GET', `/projects/${id}/spec`),
   exportUrl: (id: string) => (STANDALONE ? localExportUrl(id) : `/api/projects/${id}/export`)
 };

@@ -231,3 +231,41 @@ describe('M6 conflicts', () => {
     }
   });
 });
+
+describe('M7 outputs (spec and verify, sample projects)', () => {
+  const full = (key: string) => ({ ...answerAll(fromSample(key)), idea: C.SAMPLES.find(s => s.key === key)!.idea });
+  it('policy is deny-by-default and every rule traces to a question, a catalogue rule and its sources', () => {
+    const pol = C.buildPolicy(full('agency'));
+    expect(pol.default).toBe('deny');
+    expect(pol.rules.length).toBeGreaterThan(20);
+    for (const r of pol.rules) { expect(r.questionId).toBeTruthy(); expect(r.ruleRef.length).toBeGreaterThan(0); expect(r.source.some((t: string) => t.startsWith('NIST '))).toBe(true); }
+  });
+  it('every scope short of "all" yields an access test that must be refused', () => {
+    const pol = C.buildPolicy(full('agency'));
+    expect(pol.tests.length).toBeGreaterThan(20);
+    expect(pol.tests.some(t => t.actor === 'client' && t.action === 'mark_paid' && t.expect === 'deny')).toBe(true);
+    expect(new Set(pol.tests.map(t => t.id)).size).toBe(pol.tests.length);
+  });
+  it('the SRS lists each decided matrix cell once and the decisions of the product owner', () => {
+    const p = full('rentdesk');
+    const srs = C.buildSRS(p, '2026-12-17');
+    const rows = srs.split('\n').filter(l => /^\| [^|]+ \| [^|]+ \| (Own|Org|All|—|\?) \|/.test(l));
+    expect(rows.length).toBe(p.model.entities.length * p.model.roles.length);
+    expect(srs).toContain('## 5. Decisions by the product owner');
+    expect(srs).toContain('## 9. Traceability');
+    expect(srs).not.toContain('| ? |');
+  });
+  it('the build prompt states deny-by-default and the number of tests', () => {
+    const p = full('clinic');
+    const pr = C.buildPrompt(p);
+    expect(pr).toMatch(/Deny by default/);
+    expect(pr).toContain(`${C.buildPolicy(p).tests.length} access tests`);
+  });
+  it('spec and verify are offered only for the reviewed samples; Waterfall blocks export until answered', () => {
+    expect(C.isSampleProject({ idea: C.SAMPLES[0].idea })).toBe(true);
+    expect(C.isSampleProject({ idea: 'A brand new idea for a gym booking app with trainers.' })).toBe(false);
+    const wf = { ...fromSample('agency', { methodology: 'waterfall' }), idea: C.SAMPLES.find(s => s.key === 'agency')!.idea };
+    expect(C.exportReadiness(wf).ok).toBe(false);
+    expect(C.exportReadiness(full('agency')).ok).toBe(true);
+  });
+});

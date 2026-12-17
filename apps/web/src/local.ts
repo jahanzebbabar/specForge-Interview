@@ -39,7 +39,8 @@ function view(p: LocalProject) {
     modelIssues: C.validateModel(p.model, p.settings),
     canConfirm: C.canConfirm(p.model, p.settings),
     progress: p.model_confirmed_at ? C.progress(s) : null,
-    stage: !C.validateIdea(p.idea).ok ? 1 : !p.model_confirmed_at ? 2 : 3
+    stage: !C.validateIdea(p.idea).ok ? 1 : !p.model_confirmed_at ? 2 : 3,
+    isSample: C.isSampleProject(p)
   };
 }
 function interviewView(p: LocalProject) {
@@ -188,6 +189,12 @@ export async function localCall(method: string, path: string, body?: any): Promi
     audit(p, value === null ? 'override.cleared' : 'override.set', { cell, value }); touch(p); return reviewView(p);
   }
   if (seg === 'conflicts' && method === 'GET') { needConfirmed(); return { conflicts: C.findConflicts(stateOf(p)), progress: C.progress(stateOf(p)) }; }
+  if (seg === 'spec' && method === 'GET') {
+    needConfirmed();
+    const sp = { ...stateOf(p), idea: p.idea };
+    if (!C.isSampleProject(sp)) fail('Spec and Verify are shown for the three sample projects in this release.', 409);
+    return { readiness: C.exportReadiness(sp), srs: C.buildSRS(sp), policy: C.buildPolicy(sp), prompt: C.buildPrompt(sp), conflicts: C.findConflicts(sp).length };
+  }
   if (seg === 'export' && method === 'GET') { needConfirmed(); return exportDoc(p); }
   if (seg === 'audit' && method === 'GET') return p.audit;
   return fail('Not found.', 404);

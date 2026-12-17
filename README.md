@@ -8,7 +8,7 @@ SpecForge turns a product idea into an authorization specification that is trace
    When every question is settled the interview shows **the full picture**: every role against every record (View, Edit, Create, Delete), sensitive actions, and per-cell overrides.
 4. **Conflicts**: answers that contradict each other or the security rules (cross-organisation access, self-approval, privilege escalation, editing more than you can see, mass assignment), each with a suggested fix and a "Fix it" link back to the question.
 
-Spec and Verify (stages 5–6) are shown as "next" in the UI and are not built yet.
+5. **Spec** and 6. **Verify (preview)**: for the three reviewed sample projects, the authorization SRS, the deny-by-default JSON policy, the build prompt and the access tests the policy implies. A new idea stops at Conflicts in this release.
 
 ## Architecture
 
@@ -50,11 +50,11 @@ Set `ANTHROPIC_API_KEY` (or sign in with `ant auth login`) to enable the Claude 
 ## Tests
 
 ```bash
-npm test            # core (29) + server API/LLM (27). server tests use TEST_DATABASE_URL (default postgres://specforge:specforge@localhost:5432/specforge_test)
+npm test            # core (34) + server API/LLM (29). server tests use TEST_DATABASE_URL (default postgres://specforge:specforge@localhost:5432/specforge_test)
 npm run test:e2e    # Playwright, needs the server running on :8080 and Chrome
 ```
 
-Last run: core 29/29, server 27/27, e2e 27/27 (both the server build and the browser-only build).
+Last run: core 34/34, server 29/29, e2e 34/34 (both the server build and the browser-only build).
 
 ## API
 

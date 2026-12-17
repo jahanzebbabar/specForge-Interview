@@ -51,7 +51,8 @@ function view(p: Project) {
     modelIssues: issues,
     canConfirm: C.canConfirm(p.model, p.settings),
     progress: p.model_confirmed_at ? C.progress(s) : null,
-    stage: !C.validateIdea(p.idea).ok ? 1 : !p.model_confirmed_at ? 2 : 3
+    stage: !C.validateIdea(p.idea).ok ? 1 : !p.model_confirmed_at ? 2 : 3,
+    isSample: C.isSampleProject(p)
   };
 }
 
@@ -267,6 +268,15 @@ export function apiRouter(db: Db, cfg: Config, llm: LlmGateway): Router {
     const p = await load(req, res); if (!p || !needConfirmed(p, res)) return;
     const s = stateOf(p);
     res.json({ conflicts: C.findConflicts(s), progress: C.progress(s) });
+  });
+
+  /* ------------------------------ stages 5-6: spec and verify (samples) */
+  r.get('/projects/:id/spec', async (req, res) => {
+    const p = await load(req, res); if (!p || !needConfirmed(p, res)) return;
+    const sp = { ...stateOf(p), idea: p.idea };
+    if (!C.isSampleProject(sp)) return bad(res, 'Spec and Verify are shown for the three sample projects in this release.', 409);
+    const policy = C.buildPolicy(sp);
+    res.json({ readiness: C.exportReadiness(sp), srs: C.buildSRS(sp), policy, prompt: C.buildPrompt(sp), conflicts: C.findConflicts(sp).length });
   });
 
   /** Traceable hand-off for later stages (conflicts, spec, verify). */

@@ -166,6 +166,15 @@ describe('stage 1-3 flow', () => {
     expect(c.body.progress.open).toBe(0);
     for (const x of c.body.conflicts) expect(['high', 'medium', 'low']).toContain(x.severity);
   });
+  it('writes the spec, policy, prompt and access tests for a sample project', async () => {
+    const r = await alice.get(`/api/projects/${id}/spec`);
+    expect(r.status).toBe(200);
+    expect(r.body.readiness.ok).toBe(true);
+    expect(r.body.srs).toContain('Authorization Requirements Specification');
+    expect(r.body.policy.default).toBe('deny');
+    expect(r.body.policy.tests.length).toBeGreaterThan(0);
+    expect(r.body.prompt).toMatch(/Deny by default/);
+  });
   it('exports decisions with traceability and keeps an audit trail', async () => {
     const e = await alice.get(`/api/projects/${id}/export`);
     expect(e.body.format).toBe('specforge-decisions');
@@ -183,6 +192,7 @@ describe('stage 1-3 flow', () => {
     expect((await mallory.put(`/api/projects/${id}/overrides/${encodeURIComponent('OBJ:client:invoice:read')}`).set(H).send({ value: 'all' })).status).toBe(404);
     expect((await mallory.get(`/api/projects/${id}/export`)).status).toBe(404);
     expect((await mallory.get(`/api/projects/${id}/conflicts`)).status).toBe(404);
+    expect((await mallory.get(`/api/projects/${id}/spec`)).status).toBe(404);
     expect((await mallory.delete(`/api/projects/${id}`).set(H)).status).toBe(404);
     expect((await mallory.get('/api/projects')).body).toEqual([]);
     expect((await alice.get(`/api/projects/${id}`)).body.name).not.toBe('pwned');
@@ -206,6 +216,13 @@ describe('LLM gateway boundaries', () => {
     const d = await alice.post(`/api/projects/${r.body.id}/decompose`).set(H).send({ mode: 'claude' });
     expect(d.body.modelSource).toBe('offline');
     expect(d.body.note).toBeTruthy();
+  });
+  it('does not offer the spec for a new idea that is not a sample', async () => {
+    const r = await alice.post('/api/projects').set(H).send({ idea: 'A booking app for gyms where trainers run classes and members book.' });
+    await alice.post(`/api/projects/${r.body.id}/decompose`).set(H).send({ mode: 'offline' });
+    await alice.post(`/api/projects/${r.body.id}/model/confirm`).set(H);
+    expect((await alice.get(`/api/projects/${r.body.id}`)).body.isSample).toBe(false);
+    expect((await alice.get(`/api/projects/${r.body.id}/spec`)).status).toBe(409);
   });
   it('refuses to decompose an idea that is too short', async () => {
     const r = await alice.post('/api/projects').set(H).send({ idea: 'tiny' });

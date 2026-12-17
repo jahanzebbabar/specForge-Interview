@@ -9,3 +9,4 @@ export * from './decisions.js';
 export * from './samples.js';
 export * from './conflicts.js';
 export const CORE_VERSION = '1.0.0';
+export * from './outputs.js';
