@@ -1,0 +1,27 @@
+{
+  "name": "specforge",
+  "private": true,
+  "version": "1.0.0",
+  "description": "SpecForge: turns a product idea into a standards-traced authorization specification (stages 1-3: Idea, Model, Interview + Review).",
+  "workspaces": [
+    "packages/core",
+    "apps/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "build": "npm run build -w @specforge/core && npm run build -w @specforge/server && npm run build -w @specforge/web",
+    "dev:server": "npm run dev -w @specforge/server",
+    "dev:web": "npm run dev -w @specforge/web",
+    "migrate": "npm run migrate -w @specforge/server",
+    "test": "npm test -w @specforge/core && npm test -w @specforge/server",
+    "test:e2e": "node e2e/e2e.mjs",
+    "typecheck": "npm run typecheck --workspaces",
+    "catalogue:doc": "node packages/core/scripts/catalogue-table.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}
