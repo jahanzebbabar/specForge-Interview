@@ -1,6 +1,6 @@
 # SpecForge (stages 1–4: Idea → Model → Interview → Conflicts)
 
-SpecForge turns a product idea into an authorization specification that is traced to OWASP ASVS 5.0, the OWASP API Security Top 10 (2023), CWE and NIST SP 800-53 Rev. 5. This repository implements the first three stages from the SDS (§7 architecture):
+SpecForge turns a product idea into an authorization specification that is traced to OWASP ASVS 5.0, the OWASP API Security Top 10 (2023), CWE and NIST SP 800-53 Rev. 5. This repository implements the first four stages from the SDS (§7 architecture):
 
 1. **Idea**: the user describes the product. Claude (or the offline heuristic extractor) proposes a domain model.
 2. **Model**: the user edits roles, entities, ownership, actions and sensitive fields. Validation issues must be fixed before the model can be confirmed.
