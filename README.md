@@ -38,6 +38,10 @@ Development with hot reload: `npm run dev:server` and `npm run dev:web` (Vite on
 
 Docker (written but not yet tested): `docker compose up --build`.
 
+### Static demo on Vercel
+
+`vercel.json` builds a browser-only version (`npm run build:static`, output `apps/web/dist`). In that build the same deterministic core runs in the browser and projects are saved in the browser's localStorage, with a demo user signed in automatically and Claude off. It shows a "Browser demo" badge in the header. In Vercel, import the repo with the Root Directory left as the repo root and no other settings. The full app with accounts, PostgreSQL and Claude needs the Node server (above), which Vercel's static hosting does not run.
+
 ### Claude
 
 Set `ANTHROPIC_API_KEY` (or sign in with `ant auth login`) to enable the Claude decomposer. The model defaults to `claude-opus-5-5` (`CLAUDE_MODEL` overrides it). Requests use structured JSON output and server-side refusal fallbacks (`fallbacks: "default"`). Without credentials, the app runs fully on the offline extractor and three built-in samples (Rentdesk, Agency, Clinic).

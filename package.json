@@ -16,7 +16,8 @@
     "test": "npm test -w @specforge/core && npm test -w @specforge/server",
     "test:e2e": "node e2e/e2e.mjs",
     "typecheck": "npm run typecheck --workspaces",
-    "catalogue:doc": "node packages/core/scripts/catalogue-table.mjs"
+    "catalogue:doc": "node packages/core/scripts/catalogue-table.mjs",
+    "build:static": "npm run build -w @specforge/core && VITE_STANDALONE=1 npm run build -w @specforge/web"
   },
   "engines": {
     "node": ">=20"

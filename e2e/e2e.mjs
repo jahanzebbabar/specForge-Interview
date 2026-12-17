@@ -20,11 +20,15 @@ const shot = n => page.screenshot({ path: `${shots}/${n}.png`, fullPage: false }
 
 try {
   await page.goto(base);
-  await page.getByRole('button', { name: 'New here? Create an account' }).click();
-  const email = `e2e-${Date.now()}@example.com`;
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill('correct horse battery');
-  await page.getByRole('button', { name: 'Create account' }).click();
+  // The static (browser-only) build signs in a demo user automatically.
+  await page.getByRole('button', { name: /New project|New here\? Create an account/ }).first().waitFor();
+  if (await page.getByRole('button', { name: 'New here? Create an account' }).count()) {
+    await page.getByRole('button', { name: 'New here? Create an account' }).click();
+    const email = `e2e-${Date.now()}@example.com`;
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password').fill('correct horse battery');
+    await page.getByRole('button', { name: 'Create account' }).click();
+  }
   await page.getByRole('button', { name: 'New project' }).waitFor();
   check('Sign-up lands on the projects screen', true);
 
@@ -112,9 +116,9 @@ try {
   await page.locator('.pcard').first().waitFor();
   check('Project persists on the server', (await page.locator('.pcard').count()) === 1);
 
-  const m = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await m.goto(base);
-  await m.context().addCookies(await ctx.cookies());
+  // Same browser context (cookie session or localStorage), phone-sized viewport.
+  const m = await ctx.newPage();
+  await m.setViewportSize({ width: 390, height: 844 });
   await m.goto(base);
   await m.locator('.pcard button', { hasText: 'Open' }).first().click();
   await m.locator('.qcard, .card').first().waitFor();

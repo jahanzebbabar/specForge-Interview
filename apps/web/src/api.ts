@@ -2,9 +2,18 @@
 // header on every request (the server rejects state changes without it).
 import type { Answers, DomainModel, Overrides, Question, Settings, Tier } from '@specforge/core';
 
+import { LocalError, localCall, localExportUrl } from './local';
+
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 
+/** Static hosting build (Vercel): the core runs in the browser, data in localStorage. */
+export const STANDALONE = import.meta.env.VITE_STANDALONE === '1';
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (STANDALONE) {
+    try { return JSON.parse(JSON.stringify(await localCall(method, path, body))) as T; }
+    catch (e) { throw e instanceof LocalError ? new ApiError(e.status, e.message) : e; }
+  }
   const res = await fetch('/api' + path, {
     method, credentials: 'same-origin',
     headers: { 'x-specforge': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
@@ -59,5 +68,5 @@ export const api = {
   explain: (id: string, qid: string) => call<{ text: string }>('POST', `/projects/${id}/explain/${encodeURIComponent(qid)}`),
   review: (id: string) => call<ReviewView>('GET', `/projects/${id}/review`),
   override: (id: string, cell: string, value: string | null) => call<ReviewView>('PUT', `/projects/${id}/overrides/${encodeURIComponent(cell)}`, { value }),
-  exportUrl: (id: string) => `/api/projects/${id}/export`
+  exportUrl: (id: string) => (STANDALONE ? localExportUrl(id) : `/api/projects/${id}/export`)
 };

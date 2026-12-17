@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, ApiError, type Meta, type User } from './api';
+import { api, ApiError, type Meta, type User, STANDALONE } from './api';
 import { Logo } from './ui';
 import { AuthScreen } from './AuthScreen';
 import { ProjectsScreen } from './ProjectsScreen';
@@ -42,6 +42,7 @@ export function App() {
           <button className="brand" onClick={() => go('/')}><Logo />SpecForge</button>
           <span className="crumb" id="crumb"></span>
           <button className="btn ghost sm" onClick={() => go('/sources')}>Standards</button>
+          {STANDALONE && <span className="badge offline" title="Runs entirely in your browser; projects are saved in this browser only. Claude is off.">Browser demo</span>}
           <span className="note">{user.email}</span>
           <button className="btn ghost sm" onClick={async () => { await api.logout(); setUser(null); go('/'); }}>Sign out</button>
         </div>
