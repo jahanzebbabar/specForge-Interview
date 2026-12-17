@@ -62,7 +62,7 @@ export function exportDoc(p: LocalProject) {
     project: { id: p.id, name: p.name, idea: p.idea, settings: p.settings, model: p.model, modelSource: p.model_source },
     interview: questions.map(q => ({ id: q.id, tier: q.tier, rules: q.rules, tags: q.tags, text: q.text, inScope: q.inScope, answer: p.answers[q.id] ?? null })),
     decisions: Object.entries(decisions).map(([cell, d]) => ({ cell, ...d, rules: d.questionId ? questions.find(q => q.id === d.questionId)?.rules ?? [] : [] })),
-    baseline: C.BASELINE, gate: C.interviewGate(s)
+    conflicts: C.findConflicts(s), baseline: C.BASELINE, gate: C.interviewGate(s)
   };
 }
 
@@ -187,6 +187,7 @@ export async function localCall(method: string, path: string, body?: any): Promi
     if (value === null) delete p.overrides[cell]; else p.overrides[cell] = value;
     audit(p, value === null ? 'override.cleared' : 'override.set', { cell, value }); touch(p); return reviewView(p);
   }
+  if (seg === 'conflicts' && method === 'GET') { needConfirmed(); return { conflicts: C.findConflicts(stateOf(p)), progress: C.progress(stateOf(p)) }; }
   if (seg === 'export' && method === 'GET') { needConfirmed(); return exportDoc(p); }
   if (seg === 'audit' && method === 'GET') return p.audit;
   return fail('Not found.', 404);

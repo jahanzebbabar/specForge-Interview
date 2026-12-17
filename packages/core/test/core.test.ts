@@ -198,3 +198,36 @@ describe('M5 decisions, review and gating', () => {
     expect(g.acceptedRisk.length).toBeGreaterThan(0);
   });
 });
+
+describe('M6 conflicts', () => {
+  const allOpts = (q: Question) => (q.kind === 'one' ? q.options[0].v : q.options.map(o => o.v));
+  it('a client allowed to mark their own invoice paid is a serious conflict that points back to its question (Bolt D-01)', () => {
+    const st = answerAll(fromSample('agency'), allOpts);
+    const c = C.findConflicts(st).filter(x => x.code === 'C-SELF-APPROVAL');
+    expect(c.length).toBeGreaterThan(0);
+    expect(c[0].severity).toBe('high');
+    expect(c.some(x => x.questionId === 'ACT:invoice:mark_paid')).toBe(true);
+    expect(c[0].rule).toBe('AC-FLOW');
+  });
+  it('a cell changed to "Everything" for a non-admin in a multi-tenant app is flagged, and the flag points to the grid', () => {
+    const st = answerAll(fromSample('agency'));
+    st.overrides['OBJ:team_member:project:read'] = 'all';
+    const c = C.findConflicts(st).find(x => x.code === 'C-GLOBAL-SCOPE');
+    expect(c).toMatchObject({ severity: 'high', questionId: null, cells: ['OBJ:team_member:project:read'] });
+  });
+  it('editing more than you can see is flagged; conflicts are sorted serious first', () => {
+    const st = answerAll(fromSample('agency'));
+    st.overrides['OBJ:client:project:read'] = 'none';
+    st.overrides['OBJ:client:project:update'] = 'own';
+    const all = C.findConflicts(st);
+    expect(all.some(x => x.code === 'C-WRITE-WITHOUT-READ')).toBe(true);
+    const order = { high: 0, medium: 1, low: 2 };
+    expect(all.map(x => order[x.severity])).toEqual([...all.map(x => order[x.severity])].sort());
+  });
+  it('the default safe answers to the reviewed samples raise no serious conflict', () => {
+    for (const k of ['rentdesk', 'agency', 'clinic']) {
+      const st = answerAll(fromSample(k));
+      expect(C.findConflicts(st).filter(x => x.severity === 'high')).toEqual([]);
+    }
+  });
+});

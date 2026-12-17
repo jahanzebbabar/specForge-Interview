@@ -1,13 +1,14 @@
-# SpecForge (stages 1–3: Idea → Model → Interview → Review)
+# SpecForge (stages 1–4: Idea → Model → Interview → Conflicts)
 
 SpecForge turns a product idea into an authorization specification that is traced to OWASP ASVS 5.0, the OWASP API Security Top 10 (2023), CWE and NIST SP 800-53 Rev. 5. This repository implements the first three stages from the SDS (§7 architecture):
 
 1. **Idea**: the user describes the product. Claude (or the offline heuristic extractor) proposes a domain model.
 2. **Model**: the user edits roles, entities, ownership, actions and sensitive fields. Validation issues must be fixed before the model can be confirmed.
 3. **Interview**: deterministic, tiered questions generated from the confirmed model and the rule catalogue. Every answer derives decisions for role × entity × action cells.
-3b. **Review**: the decision matrix, per-cell overrides, flags, and a JSON export with full standards traceability.
+   When every question is settled the interview shows **the full picture**: every role against every record (View, Edit, Create, Delete), sensitive actions, and per-cell overrides.
+4. **Conflicts**: answers that contradict each other or the security rules (cross-organisation access, self-approval, privilege escalation, editing more than you can see, mass assignment), each with a suggested fix and a "Fix it" link back to the question.
 
-Conflicts, Spec and Verify (stages 4–6) are shown as "next" in the UI and are out of scope here.
+Spec and Verify (stages 5–6) are shown as "next" in the UI and are not built yet.
 
 ## Architecture
 
@@ -49,11 +50,11 @@ Set `ANTHROPIC_API_KEY` (or sign in with `ant auth login`) to enable the Claude 
 ## Tests
 
 ```bash
-npm test            # core (25) + server API/LLM (26). server tests use TEST_DATABASE_URL (default postgres://specforge:specforge@localhost:5432/specforge_test)
+npm test            # core (29) + server API/LLM (27). server tests use TEST_DATABASE_URL (default postgres://specforge:specforge@localhost:5432/specforge_test)
 npm run test:e2e    # Playwright, needs the server running on :8080 and Chrome
 ```
 
-Last run: core 25/25, server 26/26, e2e 25/25.
+Last run: core 29/29, server 27/27, e2e 27/27 (both the server build and the browser-only build).
 
 ## API
 

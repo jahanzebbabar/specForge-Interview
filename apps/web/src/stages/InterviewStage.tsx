@@ -1,171 +1,174 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+// Stage 3: the interview, then "the full picture" once every question is settled.
+// Same layout and wording as the MVS prototype.
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { isAnswered, type Question } from '@specforge/core';
 import { api, type InterviewView, type Meta, type ProjectView } from '../api';
-import { Tags, toast } from '../ui';
+import { toast } from '../ui';
+import { FullPicture } from './FullPicture';
 
-const label = (q: Question, v: string) => (v === '__none' ? q.none ?? 'None' : q.options.find(o => o.v === v)?.label ?? v);
-export const answerText = (q: Question, value: unknown) =>
-  Array.isArray(value) ? value.map(v => label(q, v)).join(', ') : typeof value === 'string' ? label(q, value) : '';
+const label = (q: Question, v: string) => (v === '__none' ? q.none ?? 'None of them' : q.options.find(o => o.v === v)?.label ?? v);
+function answerText(q: Question, a: InterviewView['answers'][string] | undefined) {
+  if (!a) return '';
+  if (a.deferred && !isAnswered(a)) return 'Later';
+  if (Array.isArray(a.value)) { const v = a.value.filter(x => x !== '__none'); return v.length ? v.map(x => label(q, x)).join(', ') : q.none ?? 'None'; }
+  return typeof a.value === 'string' ? label(q, a.value) : '';
+}
 
-export function InterviewStage({ p, meta, onReview, onModel }: { p: ProjectView; meta: Meta; onReview: () => void; onModel: () => void }) {
+export function InterviewStage({ p, meta, jump, onConflicts }: { p: ProjectView; meta: Meta; jump: string | null; onConflicts: () => void }) {
   const [iv, setIv] = useState<InterviewView | null>(null);
   const [qid, setQid] = useState<string | null>(null);
-  const [multi, setMulti] = useState<string[]>([]);
+  const [review, setReview] = useState(false);
   const [explain, setExplain] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
-  const inScope = useMemo(() => iv?.questions.filter(q => q.inScope) ?? [], [iv]);
-  const outOfScope = useMemo(() => iv?.questions.filter(q => !q.inScope) ?? [], [iv]);
-  const settled = (q: Question, v: InterviewView) => isAnswered(v.answers[q.id]) || !!v.answers[q.id]?.deferred;
-  const firstOpen = (v: InterviewView, after?: string) => {
-    const qs = v.questions.filter(q => q.inScope);
-    const i = after ? qs.findIndex(q => q.id === after) : -1;
-    return [...qs.slice(i + 1), ...qs.slice(0, i + 1)].find(q => !settled(q, v))?.id ?? null;
+  const settled = (v: InterviewView, q: Question) => isAnswered(v.answers[q.id]) || !!v.answers[q.id]?.deferred;
+  const inS = useMemo(() => iv?.questions.filter(q => q.inScope) ?? [], [iv]);
+
+  useEffect(() => {
+    api.interview(p.id).then(v => {
+      setIv(v);
+      const target = jump && v.questions.find(q => q.inScope && q.id === jump);
+      if (jump === '__review') { setQid(null); setReview(true); }
+      else if (target) { setQid(target.id); setReview(false); }
+      else { const open = v.questions.find(q => q.inScope && !settled(v, q)); setQid(open?.id ?? null); setReview(!open); }
+    }).catch(e => toast(e.message));
+  }, [p.id, jump]);
+
+  const q = inS.find(x => x.id === qid) ?? null;
+  const advance = (v: InterviewView, fromId: string) => {
+    const qs = v.questions.filter(x => x.inScope);
+    const i = qs.findIndex(x => x.id === fromId);
+    const next = qs.slice(i + 1).find(x => !settled(v, x)) ?? qs.find(x => !settled(v, x));
+    setQid(next?.id ?? null);
+    if (!next) { setReview(true); scrollTo({ top: 0 }); }
   };
 
-  useEffect(() => {
-    api.interview(p.id).then(v => { setIv(v); setQid(firstOpen(v)); }).catch(e => toast(e.message));
-  }, [p.id]);
-
-  const q = inScope.find(x => x.id === qid) ?? null;
-  useEffect(() => {
-    if (!q || !iv) return;
-    const v = iv.answers[q.id]?.value;
-    setMulti(Array.isArray(v) ? v : []);
-  }, [qid, iv]);
-
-  const submit = useCallback(async (value: string | string[]) => {
+  const save = useCallback(async (value: string | string[], move: boolean) => {
     if (!q || busy) return;
     setBusy(true);
-    try {
-      const v = await api.answer(p.id, q.id, value);
-      setIv(v);
-      setQid(firstOpen(v, q.id));
-    } catch (e) { toast((e as Error).message); }
+    try { const v = await api.answer(p.id, q.id, value); setIv(v); if (move) advance(v, q.id); }
+    catch (e) { toast((e as Error).message); }
     finally { setBusy(false); }
   }, [q, busy, p.id]);
 
+  const pick = (v: string) => {
+    if (!q || !iv) return;
+    if (q.kind === 'one') return save(v, true);
+    const a = iv.answers[q.id]?.value;
+    let cur = Array.isArray(a) ? [...a] : [];
+    if (v === '__none') cur = cur.includes('__none') ? [] : ['__none'];
+    else { cur = cur.filter(x => x !== '__none'); cur = cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v]; }
+    if (cur.length) save(cur, false);
+    else api.clear(p.id, q.id).then(setIv).catch(e => toast(e.message));
+  };
   const defer = async () => {
     if (!q) return;
-    try { const v = await api.defer(p.id, q.id); setIv(v); setQid(firstOpen(v, q.id)); toast('Parked for a later sprint.'); }
-    catch (e) { toast((e as Error).message); }
+    try { const v = await api.defer(p.id, q.id); setIv(v); advance(v, q.id); } catch (e) { toast((e as Error).message); }
   };
   const askExplain = async () => {
     if (!q) return;
-    setExplain(x => ({ ...x, [q.id]: 'Asking Claude…' }));
+    if (explain[q.id] && explain[q.id] !== '…') return setExplain(x => { const y = { ...x }; delete y[q.id]; return y; });
+    setExplain(x => ({ ...x, [q.id]: '…' }));
     try { const r = await api.explain(p.id, q.id); setExplain(x => ({ ...x, [q.id]: r.text })); }
-    catch (e) { setExplain(x => ({ ...x, [q.id]: (e as Error).message })); }
+    catch { setExplain(x => ({ ...x, [q.id]: 'Explanation unavailable right now.' })); }
   };
-  const toggle = (v: string) => setMulti(m => (v === '__none' ? (m.includes('__none') ? [] : ['__none']) : m.includes(v) ? m.filter(x => x !== v) : [...m.filter(x => x !== '__none'), v]));
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (!q || (e.target as HTMLElement)?.tagName === 'TEXTAREA' || (e.target as HTMLElement)?.tagName === 'INPUT' || e.metaKey || e.ctrlKey) return;
-      const opts = [...q.options.map(o => o.v), ...(q.none ? ['__none'] : [])];
-      const n = Number(e.key);
-      if (n >= 1 && n <= opts.length) { e.preventDefault(); q.kind === 'one' ? submit(opts[n - 1]) : toggle(opts[n - 1]); }
-      else if (e.key === 'Enter' && q.kind === 'many' && multi.length) { e.preventDefault(); submit(multi); }
-      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        const i = inScope.findIndex(x => x.id === q.id);
-        const t = inScope[i + (e.key === 'ArrowRight' ? 1 : -1)];
-        if (t) setQid(t.id);
-      }
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (review || !q || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || (tag === 'BUTTON' && e.key === 'Enter') || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (/^[0-9]$/.test(e.key)) {
+        const n = Number(e.key);
+        if (n === 0 && q.kind === 'many') { e.preventDefault(); pick('__none'); }
+        else if (n >= 1 && n <= q.options.length) { e.preventDefault(); pick(q.options[n - 1].v); }
+      } else if (e.key === 'Enter' && q.kind === 'many' && iv && isAnswered(iv.answers[q.id])) { e.preventDefault(); advance(iv, q.id); }
     };
     addEventListener('keydown', on);
     return () => removeEventListener('keydown', on);
-  }, [q, multi, inScope, submit]);
+  });
 
   if (!iv) return <p className="dim">Building your interview…</p>;
-  const tierOf = q?.tier ?? 0;
-  const done = iv.progress.open === 0;
+  const done = inS.filter(x => settled(iv, x)).length;
+  if (review || !q) return <FullPicture p={p} iv={iv} onBack={() => { setReview(false); setQid(inS.find(x => !settled(iv, x))?.id ?? inS[0]?.id ?? null); scrollTo({ top: 0 }); }} onConflicts={onConflicts} />;
+
+  const idx = inS.indexOf(q) + 1;
+  const tier = iv.tiers.find(t => t.id === q.tier);
+  const a = iv.answers[q.id];
+  const sel = (v: string) => (Array.isArray(a?.value) ? a!.value.includes(v) : a?.value === v);
+  const prev = inS[idx - 2];
+  const exp = explain[q.id];
 
   return (
-    <div className="stack" style={{ gap: 22 }}>
-      <section className="hero" style={{ paddingBottom: 6 }}>
-        <div className="row sp">
-          <h2>Interview <span className="g">{iv.progress.answered} of {iv.progress.total} answered{iv.progress.deferred ? ` · ${iv.progress.deferred} parked` : ''}</span></h2>
-          <div className="row"><button className="btn ghost sm" onClick={onModel}>Edit model</button><button className="btn sm" onClick={onReview}>See the full picture</button></div>
+    <div className="mvs">
+      <div className="row sp" style={{ alignItems: 'end' }}>
+        <div>
+          <h2>{done === 0 ? "Let's start with what matters most." : done < inS.length / 2 ? <>Good. <span className="g">Keep going.</span></> : 'Nearly there.'}</h2>
+          <p className="lead">{inS.length} questions instead of a grid of every person against every record. I fill in the rest from your answers, and you check the full picture at the end.</p>
         </div>
-        <div className="tiers">
-          {iv.tiers.filter(t => iv.progress.byTier[t.id]).map(t => {
-            const b = iv.progress.byTier[t.id];
-            return (
-              <button key={t.id} className={`tier ${t.id === tierOf ? 'on' : ''}`} onClick={() => setQid(inScope.find(x => x.tier === t.id && !settled(x, iv))?.id ?? inScope.find(x => x.tier === t.id)!.id)}>
-                <strong>{t.name}</strong><span>{b.answered}/{b.total} · {t.blurb}</span>
-                <div className="bar-p"><i style={{ width: `${(100 * b.answered) / b.total}%` }} /></div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+        <span className="note mono">{done}/{inS.length} answered</span>
+      </div>
 
-      <div className="grid2" style={{ gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,1fr)' }}>
-        <div className="stack">
-          {q ? (
-            <div className="card qcard" aria-live="polite">
-              <div className="row sp">
-                <span className="mono dim" style={{ fontSize: 12 }}>{iv.tiers.find(t => t.id === q.tier)?.name} · {q.id}</span>
-                {isAnswered(iv.answers[q.id]) && <button className="btn ghost sm" onClick={async () => { const v = await api.clear(p.id, q.id); setIv(v); }}>Clear answer</button>}
-              </div>
-              <div className="qtext">{q.text}</div>
-              <p className="why">{q.why}</p>
-              <div className="opts" role={q.kind === 'one' ? 'radiogroup' : 'group'} aria-label={q.text}>
-                {[...q.options, ...(q.none ? [{ v: '__none', label: q.none }] : [])].map((o, i) => {
-                  const cur = iv.answers[q.id]?.value;
-                  const on = q.kind === 'one' ? cur === o.v : multi.includes(o.v);
+      <div className="tiers">
+        {iv.tiers.map(t => {
+          const tq = inS.filter(x => x.tier === t.id), td = tq.filter(x => settled(iv, x)).length;
+          return (
+            <div key={t.id} className={`tier ${t.id === q.tier ? 'on' : ''} ${tq.length && td === tq.length ? 'done' : ''} ${tq.length ? '' : 'off'}`}>
+              <strong>{t.name}<i>{tq.length ? `${td}/${tq.length}` : 'not needed'}</i></strong>
+              <div className="bar2"><u style={{ width: `${tq.length ? Math.round((100 * td) / tq.length) : 0}%` }} /></div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="iv">
+        <div className="ask qcard" aria-live="polite">
+          <div className="who"><span className="dot">S</span>SpecForge · {tier?.name.toLowerCase()} · question {idx} of {inS.length}</div>
+          <h3>{q.text}</h3>
+          <p className="why">{q.why}</p>
+          {q.kind === 'many' && <p className="note" style={{ marginTop: 10 }}>Pick all that apply.</p>}
+          <div className="answers" role={q.kind === 'one' ? 'radiogroup' : 'group'} aria-label={q.text}>
+            {q.options.map((o, i) => (
+              <button key={o.v} className={`ans ${sel(o.v) ? 'on' : ''}`} disabled={busy} role={q.kind === 'one' ? 'radio' : 'checkbox'} aria-checked={sel(o.v)} onClick={() => pick(o.v)}>
+                <kbd>{q.kind === 'many' && sel(o.v) ? '✓' : i + 1}</kbd><span>{o.label}</span>
+              </button>
+            ))}
+            {q.kind === 'many' && (
+              <button className={`ans none ${sel('__none') ? 'on' : ''}`} disabled={busy} role="checkbox" aria-checked={sel('__none')} onClick={() => pick('__none')}>
+                <kbd>{sel('__none') ? '✓' : 0}</kbd><span>{q.none ?? 'None of them'}</span>
+              </button>
+            )}
+          </div>
+          {exp && <div className="exp">{exp === '…' ? <span className="spin" /> : exp}</div>}
+          <div className="foot">
+            {prev && <button className="btn ghost small" onClick={() => setQid(prev.id)}>← Back</button>}
+            {q.kind === 'many' && <button className="btn small" disabled={!isAnswered(a)} onClick={() => advance(iv, q.id)}>Continue →</button>}
+            {iv.canDefer && !isAnswered(a) && <button className="linkb" onClick={defer}>Ask me in a later sprint</button>}
+            <span style={{ flex: 1 }} />
+            {meta.llm && <button className="linkb" onClick={askExplain}>Explain this</button>}
+            <button className="linkb" onClick={() => { setReview(true); scrollTo({ top: 0 }); }}>See the full picture</button>
+          </div>
+        </div>
+        <aside className="log">
+          <div className="label">Your answers</div>
+          {done === 0 && <p className="empty">Nothing yet.</p>}
+          {iv.tiers.map(t => {
+            const items = inS.filter(x => x.tier === t.id && (settled(iv, x) || x.id === q.id));
+            if (!items.length) return null;
+            return (
+              <Fragment key={t.id}>
+                <h4>{t.name}</h4>
+                {items.map(x => {
+                  const ax = iv.answers[x.id];
                   return (
-                    <button key={o.v} className={`opt ${on ? 'on' : ''}`} disabled={busy} role={q.kind === 'one' ? 'radio' : 'checkbox'} aria-checked={on}
-                      onClick={() => (q.kind === 'one' ? submit(o.v) : toggle(o.v))}>
-                      <kbd>{i + 1}</kbd><span>{o.label}</span>
+                    <button key={x.id} className={`li ${x.id === q.id ? 'cur' : ''} ${ax?.deferred && !isAnswered(ax) ? 'skip' : ''}`} onClick={() => setQid(x.id)}>
+                      {x.text}{x.id === q.id && !settled(iv, x) ? null : <b>{answerText(x, ax)}</b>}
                     </button>
                   );
                 })}
-              </div>
-              <div className="row sp">
-                <div className="row">
-                  {q.kind === 'many' && <button className="btn pri" disabled={!multi.length || busy} onClick={() => submit(multi)}>Save answer <span className="mono" style={{ fontSize: 12, opacity: .7 }}>↵</span></button>}
-                  {iv.canDefer && !isAnswered(iv.answers[q.id]) && <button className="btn ghost" onClick={defer}>Ask me in a later sprint</button>}
-                </div>
-                {meta.llm && <button className="btn ghost sm" onClick={askExplain}>Explain this</button>}
-              </div>
-              {explain[q.id] && <div className="explain">{explain[q.id]}<div className="hint" style={{ marginTop: 6 }}>Claude explains; it does not suggest an answer.</div></div>}
-              <div className="stack" style={{ gap: 6 }}>
-                <span className="hint">Why this is asked · standards it comes from (click a tag)</span>
-                <Tags tags={q.tags} />
-              </div>
-            </div>
-          ) : (
-            <div className="card stack">
-              <h3>{done ? 'Interview complete' : 'Pick a question'}</h3>
-              {done && <p className="note">Every question in scope is settled. SpecForge has derived a decision for every person, thing and action from your answers. Review them, and change any you disagree with.</p>}
-              {iv.gate.reason && <p className={iv.gate.ok ? 'warn' : 'err'}>{iv.gate.reason}</p>}
-              <div className="row"><button className="btn pri" onClick={onReview}>Review every decision</button></div>
-            </div>
-          )}
-          {!done && iv.gate.reason && <p className="hint">{iv.gate.reason}</p>}
-        </div>
-
-        <div className="card stack">
-          <h3>Questions</h3>
-          <div className="history">
-            {inScope.map(x => {
-              const a = iv.answers[x.id];
-              const st = isAnswered(a) ? 'a' : a?.deferred ? 'd' : '';
-              return (
-                <button key={x.id} className={`hitem ${x.id === qid ? 'on' : ''}`} onClick={() => setQid(x.id)}>
-                  <i className={st}>{st === 'a' ? '✓' : st === 'd' ? '⏸' : '○'}</i>
-                  <span>{x.text}{isAnswered(a) && <span className="dim"> · {answerText(x, a!.value)}</span>}</span>
-                </button>
-              );
-            })}
-          </div>
-          {outOfScope.length > 0 && (
-            <details>
-              <summary className="note">{outOfScope.length} questions above {p.settings.methodology === 'lean' ? 'the Lean MVP cap (Level 1): recorded as accepted risk' : `your sensitivity level (Level ${iv.effectiveLevel})`}</summary>
-              <ul className="note">{outOfScope.map(x => <li key={x.id}>{x.text}</li>)}</ul>
-            </details>
-          )}
-        </div>
+              </Fragment>
+            );
+          })}
+        </aside>
       </div>
     </div>
   );

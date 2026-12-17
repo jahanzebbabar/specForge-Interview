@@ -159,6 +159,13 @@ describe('stage 1-3 flow', () => {
     const cl = await alice.put(`/api/projects/${id}/overrides/${encodeURIComponent(cell)}`).set(H).send({ value: null });
     expect(cl.body.overrides[cell]).toBeUndefined();
   });
+  it('lists conflicts for the confirmed model, serious first', async () => {
+    const c = await alice.get(`/api/projects/${id}/conflicts`);
+    expect(c.status).toBe(200);
+    expect(Array.isArray(c.body.conflicts)).toBe(true);
+    expect(c.body.progress.open).toBe(0);
+    for (const x of c.body.conflicts) expect(['high', 'medium', 'low']).toContain(x.severity);
+  });
   it('exports decisions with traceability and keeps an audit trail', async () => {
     const e = await alice.get(`/api/projects/${id}/export`);
     expect(e.body.format).toBe('specforge-decisions');
@@ -175,6 +182,7 @@ describe('stage 1-3 flow', () => {
     expect((await mallory.put(`/api/projects/${id}/answers/ORGS`).set(H).send({ value: 'some' })).status).toBe(404);
     expect((await mallory.put(`/api/projects/${id}/overrides/${encodeURIComponent('OBJ:client:invoice:read')}`).set(H).send({ value: 'all' })).status).toBe(404);
     expect((await mallory.get(`/api/projects/${id}/export`)).status).toBe(404);
+    expect((await mallory.get(`/api/projects/${id}/conflicts`)).status).toBe(404);
     expect((await mallory.delete(`/api/projects/${id}`).set(H)).status).toBe(404);
     expect((await mallory.get('/api/projects')).body).toEqual([]);
     expect((await alice.get(`/api/projects/${id}`)).body.name).not.toBe('pwned');

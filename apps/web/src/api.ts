@@ -47,6 +47,9 @@ export interface ReviewView {
   undecided: string[]; gate: Gate; overrides: Overrides;
 }
 
+export interface ConflictItem { severity: 'high' | 'medium' | 'low'; code: string; text: string; fix: string; cells: string[]; questionId: string | null; rule: string }
+export interface ConflictsView { conflicts: ConflictItem[]; progress: Progress }
+
 export const api = {
   meta: () => call<Meta>('GET', '/meta'),
   me: () => call<User>('GET', '/auth/me'),
@@ -68,5 +71,6 @@ export const api = {
   explain: (id: string, qid: string) => call<{ text: string }>('POST', `/projects/${id}/explain/${encodeURIComponent(qid)}`),
   review: (id: string) => call<ReviewView>('GET', `/projects/${id}/review`),
   override: (id: string, cell: string, value: string | null) => call<ReviewView>('PUT', `/projects/${id}/overrides/${encodeURIComponent(cell)}`, { value }),
+  conflicts: (id: string) => call<ConflictsView>('GET', `/projects/${id}/conflicts`),
   exportUrl: (id: string) => (STANDALONE ? localExportUrl(id) : `/api/projects/${id}/export`)
 };

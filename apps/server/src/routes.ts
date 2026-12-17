@@ -262,6 +262,13 @@ export function apiRouter(db: Db, cfg: Config, llm: LlmGateway): Router {
     res.json(reviewView((await getProject(db, req.user!.id, p.id))!));
   });
 
+  /* --------------------------------------------- stage 4: conflicts */
+  r.get('/projects/:id/conflicts', async (req, res) => {
+    const p = await load(req, res); if (!p || !needConfirmed(p, res)) return;
+    const s = stateOf(p);
+    res.json({ conflicts: C.findConflicts(s), progress: C.progress(s) });
+  });
+
   /** Traceable hand-off for later stages (conflicts, spec, verify). */
   r.get('/projects/:id/export', async (req, res) => {
     const p = await load(req, res); if (!p || !needConfirmed(p, res)) return;
@@ -273,6 +280,7 @@ export function apiRouter(db: Db, cfg: Config, llm: LlmGateway): Router {
       project: { id: p.id, name: p.name, idea: p.idea, settings: p.settings, model: p.model, modelSource: p.model_source },
       interview: questions.map(q => ({ id: q.id, tier: q.tier, rules: q.rules, tags: q.tags, text: q.text, inScope: q.inScope, answer: p.answers[q.id] ?? null })),
       decisions: Object.entries(decisions).map(([cell, d]) => ({ cell, ...d, rules: d.questionId ? questions.find(q => q.id === d.questionId)?.rules ?? [] : [] })),
+      conflicts: C.findConflicts(s),
       baseline: C.BASELINE,
       gate: C.interviewGate(s)
     });

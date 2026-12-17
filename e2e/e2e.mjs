@@ -62,47 +62,52 @@ try {
   await shot('2-model');
   await page.getByRole('button', { name: 'Confirm model' }).click();
 
-  // Stage 3: Interview
-  await page.locator('.qtext').waitFor();
-  check('Interview opens on the cross-organisation question', (await page.locator('.qtext').textContent()).includes("Can one Agency ever see another Agency's data?"));
-  check('Question carries ASVS and NIST tags', await page.locator('.qcard .tag.asvs').first().isVisible() && await page.locator('.qcard .tag.nist').first().isVisible());
-  await page.locator('.qcard .tag.nist').first().click();
-  check('Clicking a tag shows the control text', await page.locator('.popover').isVisible());
+  // Stage 3: Interview (same layout as the MVS prototype)
+  const qh = page.locator('.ask h3');
+  await qh.waitFor();
+  check('Interview opens on the cross-organisation question', (await qh.textContent()).includes("Can one Agency ever see another Agency's data?"));
+  check('Interview shows tiers, progress and the answers log', (await page.locator('.tiers .tier').count()) >= 3 && await page.locator('.log .label').isVisible());
   await shot('3-interview');
   await page.keyboard.press('1');
-  await page.waitForFunction(() => !document.querySelector('.qtext')?.textContent?.includes("another Agency's data"));
+  await page.waitForFunction(() => !document.querySelector('.ask h3')?.textContent?.includes("another Agency's data"));
   check('Keyboard answer advances to the next question', true);
   let asked = 1;
   for (let i = 0; i < 80; i++) {
-    const q = page.locator('.qtext');
-    if (!(await q.count())) break;
-    const text = await q.textContent();
-    const multi = await page.getByRole('button', { name: /Save answer/ }).count();
-    if (multi) {
-      // Bolt's defect: only the owner may mark an invoice paid.
-      await page.locator('.opt').first().click();
-      await page.getByRole('button', { name: /Save answer/ }).click();
-    } else {
-      await page.locator('.opt').first().click();
-    }
+    if (!(await qh.count())) break;
+    const text = await qh.textContent();
+    const many = await page.getByText('Pick all that apply.').count();
+    await page.locator('.ans:not([disabled])').first().click();
+    if (many) await page.locator('button:has-text("Continue →"):not([disabled])').click();
     asked++;
-    await page.waitForFunction(t => document.querySelector('.qtext')?.textContent !== t, text, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(t => document.querySelector('.ask h3')?.textContent !== t, text, { timeout: 5000 }).catch(() => {});
   }
   check('Interview completes in a reasonable number of questions', asked > 10 && asked < 40, `${asked} answered`);
-  check('Completion card is shown', await page.getByText('Interview complete').isVisible());
-  await shot('3b-complete');
-  await page.getByRole('button', { name: 'Review every decision' }).click();
 
-  // Review
-  await page.getByText('The full picture').waitFor();
-  check('Review shows one matrix per stored thing', (await page.locator('table.mx').count()) === 4);
-  check('Every cell is decided', await page.getByText('Every cell is decided').isVisible());
-  const cell = page.getByLabel('client read invoice');
-  await cell.selectOption('none');
+  // The full picture follows the last question directly
+  await page.getByText("Here's the full picture.").waitFor();
+  check('Full picture opens after the last question', true);
+  check('Every question answered banner', await page.getByText('Every question answered. Nothing is undecided.').isVisible());
+  check('One View/Edit/Create/Delete grid per stored thing', (await page.locator('table.mx').count()) === 4);
+  check('Sensitive actions card lists who can do what', await page.getByText('Sensitive actions').isVisible());
+  const cell = page.getByLabel('Team Member View Project');
+  await cell.selectOption('all');
   await page.waitForTimeout(500);
-  check('Changing a matrix cell is kept as the creator\'s own decision', (await cell.getAttribute('class')).includes('ovr'));
-  check('Other decisions list tenant, invite and default-role rules', await page.getByText('New accounts (invite or sign-up)').isVisible());
-  await shot('3c-review');
+  check("Changing a cell is outlined as the creator's decision", (await cell.getAttribute('class')).includes('ov'));
+  await shot('3b-full-picture');
+
+  // Stage 4: Conflicts
+  await page.getByRole('button', { name: 'Check for conflicts →' }).click();
+  await page.locator('.stats').waitFor();
+  check('Conflicts page opens', await page.getByText('questions open').isVisible());
+  check('The widened cell is reported as a serious conflict', await page.getByText('Team Member can see projects in every organisation').isVisible());
+  await shot('4-conflicts');
+  await page.locator('.conf', { hasText: 'Team Member can see projects in every organisation' }).getByRole('button', { name: 'Fix it' }).click();
+  await page.getByText("Here's the full picture.").waitFor();
+  await page.getByLabel('Team Member View Project').selectOption('tenant');
+  await page.waitForTimeout(400);
+  await page.getByRole('button', { name: 'Check for conflicts →' }).click();
+  await page.locator('.stats').waitFor();
+  check('Fixing the cell clears that conflict', !(await page.getByText('Team Member can see projects in every organisation').count()));
 
   // Sources and safety
   await page.getByRole('button', { name: 'Standards' }).click();
@@ -114,14 +119,14 @@ try {
   // Persistence and isolation
   await page.goto(base);
   await page.locator('.pcard').first().waitFor();
-  check('Project persists on the server', (await page.locator('.pcard').count()) === 1);
+  check('Project persists', (await page.locator('.pcard').count()) === 1);
 
   // Same browser context (cookie session or localStorage), phone-sized viewport.
   const m = await ctx.newPage();
   await m.setViewportSize({ width: 390, height: 844 });
   await m.goto(base);
   await m.locator('.pcard button', { hasText: 'Open' }).first().click();
-  await m.locator('.qcard, .card').first().waitFor();
+  await m.locator('.ask, .card').first().waitFor();
   const overflow = await m.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
   check('No horizontal overflow at 390px', !overflow);
   await m.screenshot({ path: `${shots}/5-mobile.png` });
