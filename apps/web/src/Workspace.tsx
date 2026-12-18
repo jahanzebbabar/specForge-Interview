@@ -34,7 +34,7 @@ export function Workspace({ id, meta, onExit }: { id: string; meta: Meta; onExit
 
   useEffect(() => {
     const c = document.getElementById('crumb');
-    if (c) c.textContent = p ? '~/' + (p.name || 'untitled').toLowerCase().replace(/[^a-z0-9]+/g, '-') : '';
+    if (c) c.textContent = p ? (p.name || 'Untitled project') : '';
     return () => { if (c) c.textContent = ''; };
   }, [p?.name]);
 
